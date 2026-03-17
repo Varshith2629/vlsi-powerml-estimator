@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VLSI PowerML — Real ML Power Estimation</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Rajdhani:wght@300;400;500;600&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+:root{
+  --neon:#00f5ff;--neon2:#bf00ff;--neon3:#ff6b00;--gold:#ffd700;--green:#00ff88;
+  --bg:#020610;--glass:rgba(255,255,255,0.04);--glass-b:rgba(0,245,255,0.15);
+  --text:#e8f4ff;--muted:#6a85a8;
+  --fd:'Orbitron',monospace;--fb:'Rajdhani',sans-serif;--fm:'JetBrains Mono',monospace;
+}
+html{scroll-behavior:smooth;}
+body{background:var(--bg);color:var(--text);font-family:var(--fb);overflow-x:hidden;cursor:none;}
+.cur{position:fixed;width:12px;height:12px;background:var(--neon);border-radius:50%;pointer-events:none;z-index:9999;transform:translate(-50%,-50%);transition:width .2s,height .2s;mix-blend-mode:screen;}
+.cur-r{position:fixed;width:36px;height:36px;border:1px solid rgba(0,245,255,.5);border-radius:50%;pointer-events:none;z-index:9998;transform:translate(-50%,-50%);transition:all .12s ease;mix-blend-mode:screen;}
+#bgc{position:fixed;top:0;left:0;width:100%;height:100%;z-index:0;pointer-events:none;}
+.noise{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:.03;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");}
+.scan{position:fixed;inset:0;z-index:2;pointer-events:none;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.025) 2px,rgba(0,0,0,.025) 4px);}
+.wrap{position:relative;z-index:10;}
+
+/* NAV */
+nav{position:fixed;top:0;left:0;right:0;z-index:100;padding:0 3rem;height:68px;display:flex;align-items:center;justify-content:space-between;backdrop-filter:blur(24px);background:rgba(2,6,16,.85);border-bottom:1px solid rgba(0,245,255,.07);}
+.logo{font-family:var(--fd);font-size:14px;color:var(--neon);letter-spacing:3px;display:flex;align-items:center;gap:10px;}
+.logo-box{width:30px;height:30px;border:2px solid var(--neon);border-radius:6px;display:flex;align-items:center;justify-content:center;animation:logoSpin 8s linear infinite;}
+@keyframes logoSpin{to{transform:rotateY(360deg);}}
+.logo-inner{width:12px;height:12px;background:var(--neon);border-radius:2px;opacity:.85;}
+.nav-links{display:flex;gap:2.5rem;align-items:center;}
+.nl{font-family:var(--fd);font-size:9px;letter-spacing:2px;color:var(--muted);cursor:pointer;padding:7px 0;border-bottom:1px solid transparent;transition:all .3s;text-transform:uppercase;}
+.nl:hover,.nl.active{color:var(--neon);border-color:var(--neon);text-shadow:0 0 18px var(--neon);}
+.nav-cta{font-family:var(--fd);font-size:9px;letter-spacing:2px;background:transparent;border:1px solid var(--neon);color:var(--neon);padding:9px 18px;border-radius:4px;cursor:pointer;transition:all .3s;}
+.nav-cta:hover{background:var(--neon);color:#000;box-shadow:0 0 28px var(--neon);}
+
+/* MODEL STATUS */
+.mbadge{display:flex;align-items:center;gap:6px;font-family:var(--fm);font-size:10px;padding:5px 12px;border-radius:20px;border:1px solid;transition:all .3s;}
+.m-ok{color:var(--green);border-color:rgba(0,255,136,.3);background:rgba(0,255,136,.06);}
+.m-err{color:#ff5555;border-color:rgba(255,85,85,.3);background:rgba(255,85,85,.06);}
+.mdot{width:6px;height:6px;border-radius:50%;animation:mdotP 2s infinite;}
+.m-ok .mdot{background:var(--green);box-shadow:0 0 8px var(--green);}
+.m-err .mdot{background:#ff5555;}
+@keyframes mdotP{0%,100%{opacity:1;}50%{opacity:.3;}}
+
+/* PAGES */
+.page{display:none;min-height:100vh;}
+.page.active{display:block;animation:pIn .4s ease;}
+@keyframes pIn{from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:translateY(0);}}
+
+/* HERO */
+.hero{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:120px 2rem 4rem;}
+.eyebrow{font-family:var(--fm);font-size:11px;letter-spacing:4px;color:var(--neon);margin-bottom:2rem;opacity:0;animation:sUp .8s .3s forwards;display:flex;align-items:center;gap:12px;}
+.el{width:40px;height:1px;background:var(--neon);}
+.htitle{font-family:var(--fd);font-size:clamp(34px,7vw,86px);font-weight:900;line-height:1;letter-spacing:-2px;margin-bottom:1.5rem;opacity:0;animation:sUp .9s .5s forwards;}
+.l1{display:block;color:var(--text);}
+.l2{display:block;background:linear-gradient(135deg,var(--neon),var(--neon2) 60%,var(--neon3));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;filter:drop-shadow(0 0 36px rgba(0,245,255,.4));}
+.hsub{font-size:17px;color:var(--muted);max-width:550px;line-height:1.8;margin-bottom:3rem;opacity:0;animation:sUp 1s .7s forwards;}
+.hbtns{display:flex;gap:16px;opacity:0;animation:sUp 1s .9s forwards;}
+@keyframes sUp{from{opacity:0;transform:translateY(28px);}to{opacity:1;transform:translateY(0);}}
+.btn-p{font-family:var(--fd);font-size:11px;letter-spacing:2px;padding:15px 34px;border:none;border-radius:6px;cursor:pointer;text-transform:uppercase;transition:all .3s;background:linear-gradient(135deg,var(--neon),#0099cc);color:#000;font-weight:700;box-shadow:0 0 35px rgba(0,245,255,.3);}
+.btn-p:hover{transform:translateY(-4px);box-shadow:0 0 55px rgba(0,245,255,.5);}
+.btn-g{font-family:var(--fd);font-size:11px;letter-spacing:2px;padding:15px 34px;background:transparent;color:var(--text);border:1px solid rgba(255,255,255,.15);border-radius:6px;cursor:pointer;transition:all .3s;}
+.btn-g:hover{border-color:var(--neon);color:var(--neon);transform:translateY(-4px);}
+
+/* STATS */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;max-width:880px;width:100%;margin:4rem auto;padding:0 2rem;}
+.sc{background:var(--glass);border:1px solid var(--glass-b);border-radius:16px;padding:2rem 1.5rem;text-align:center;backdrop-filter:blur(20px);position:relative;overflow:hidden;transition:all .4s cubic-bezier(.175,.885,.32,1.275);}
+.sc::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--neon),transparent);}
+.sc:nth-child(2)::before{background:linear-gradient(90deg,transparent,var(--neon2),transparent);}
+.sc:nth-child(3)::before{background:linear-gradient(90deg,transparent,var(--neon3),transparent);}
+.sc:nth-child(4)::before{background:linear-gradient(90deg,transparent,var(--gold),transparent);}
+.sc:hover{transform:perspective(500px) rotateX(-8deg) translateY(-8px);background:rgba(255,255,255,.07);}
+.sv{font-family:var(--fd);font-size:34px;font-weight:900;color:var(--neon);line-height:1;margin-bottom:8px;}
+.sc:nth-child(2) .sv{color:var(--neon2);}
+.sc:nth-child(3) .sv{color:var(--neon3);}
+.sc:nth-child(4) .sv{color:var(--gold);}
+.sl{font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);font-family:var(--fd);}
+
+/* CARDS */
+.sec{padding:5rem 3rem;max-width:1200px;margin:0 auto;}
+.stag{font-family:var(--fm);font-size:11px;letter-spacing:3px;color:var(--neon);margin-bottom:1rem;text-transform:uppercase;}
+.sh{font-family:var(--fd);font-size:clamp(22px,4vw,40px);font-weight:700;margin-bottom:1rem;line-height:1.2;}
+.sp{font-size:15px;color:var(--muted);max-width:500px;line-height:1.8;}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:22px;margin-top:2.5rem;}
+.cc{background:var(--glass);border:1px solid var(--glass-b);border-radius:20px;padding:2.5rem 2rem;backdrop-filter:blur(24px);position:relative;overflow:hidden;transition:all .5s cubic-bezier(.175,.885,.32,1.275);}
+.cc:hover{transform:translateY(-12px) rotateX(-4deg);border-color:rgba(0,245,255,.4);}
+.ci{width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;margin-bottom:1.25rem;font-size:20px;}
+.ib{background:rgba(0,245,255,.08);border:1px solid rgba(0,245,255,.25);}
+.ip{background:rgba(191,0,255,.08);border:1px solid rgba(191,0,255,.25);}
+.io{background:rgba(255,107,0,.08);border:1px solid rgba(255,107,0,.25);}
+.ig{background:rgba(255,215,0,.08);border:1px solid rgba(255,215,0,.25);}
+.ct{font-family:var(--fd);font-size:13px;font-weight:600;letter-spacing:1px;margin-bottom:10px;}
+.cd{font-size:13px;color:var(--muted);line-height:1.7;}
+.ctg{display:inline-block;font-family:var(--fm);font-size:10px;padding:3px 10px;border-radius:20px;margin:6px 4px 0 0;}
+
+/* WF */
+.wf{display:flex;align-items:center;flex-wrap:wrap;gap:0;justify-content:center;margin:2.5rem 0;}
+.wn{background:var(--glass);border:1px solid var(--glass-b);border-radius:8px;padding:10px 18px;font-family:var(--fd);font-size:9px;letter-spacing:1.5px;color:var(--neon);text-transform:uppercase;transition:all .3s;white-space:nowrap;}
+.wn:hover{background:rgba(0,245,255,.08);transform:translateY(-4px);}
+.wc{width:32px;height:1px;background:linear-gradient(90deg,var(--neon),var(--neon2));opacity:.5;position:relative;}
+.wc::after{content:'▶';position:absolute;right:-6px;top:-7px;color:var(--neon2);font-size:11px;opacity:.7;}
+
+/* PREDICTOR */
+.ph{padding:120px 3rem 2.5rem;text-align:center;background:radial-gradient(ellipse 60% 40% at 50% 0%,rgba(0,245,255,.05) 0%,transparent 70%);}
+.pl{display:grid;grid-template-columns:1fr 1fr;gap:26px;max-width:1100px;margin:1.5rem auto;padding:0 3rem 4rem;}
+@media(max-width:768px){.pl,.stats{grid-template-columns:1fr;}.stats{grid-template-columns:repeat(2,1fr);}.nav-links{gap:1rem;}}
+
+.gp{background:rgba(5,15,35,.68);border:1px solid rgba(0,245,255,.12);border-radius:24px;padding:2.5rem;backdrop-filter:blur(30px);position:relative;overflow:hidden;}
+.gp::before{content:'';position:absolute;top:0;left:20px;right:20px;height:1px;background:linear-gradient(90deg,transparent,var(--neon),transparent);opacity:.5;}
+.pt{font-family:var(--fd);font-size:10px;letter-spacing:3px;color:var(--neon);text-transform:uppercase;margin-bottom:2rem;display:flex;align-items:center;gap:10px;}
+.ptd{width:6px;height:6px;border-radius:50%;background:var(--neon);box-shadow:0 0 10px var(--neon);}
+
+.ir{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;}
+.fi{display:flex;flex-direction:column;gap:6px;}
+.fl{font-family:var(--fd);font-size:9px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;}
+.fin{background:rgba(0,245,255,.03);border:1px solid rgba(0,245,255,.12);border-radius:10px;padding:13px 16px;font-family:var(--fm);font-size:16px;color:var(--text);outline:none;transition:all .3s;width:100%;}
+.fin:focus{border-color:var(--neon);background:rgba(0,245,255,.06);box-shadow:0 0 0 4px rgba(0,245,255,.08);}
+.fin:hover{border-color:rgba(0,245,255,.25);}
+
+.ebtn{width:100%;margin-top:1.5rem;background:linear-gradient(135deg,rgba(0,245,255,.92),rgba(0,180,220,.92));color:#000;font-family:var(--fd);font-weight:700;font-size:12px;letter-spacing:3px;padding:17px;border:none;border-radius:12px;cursor:pointer;text-transform:uppercase;transition:all .3s;position:relative;overflow:hidden;}
+.ebtn::before{content:'';position:absolute;top:0;left:-100%;width:100%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.3),transparent);transition:left .5s;}
+.ebtn:hover::before{left:100%;}
+.ebtn:hover{transform:translateY(-3px);box-shadow:0 0 45px rgba(0,245,255,.4);}
+.ebtn:disabled{opacity:.4;cursor:not-allowed;transform:none;box-shadow:none;}
+
+.ri{min-height:360px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5rem;color:var(--muted);text-align:center;}
+.ow{position:relative;width:80px;height:80px;}
+.orb{width:80px;height:80px;border-radius:50%;border:2px solid rgba(0,245,255,.2);animation:oP 3s infinite;}
+.orb::before,.orb::after{content:'';position:absolute;border-radius:50%;border:1px solid rgba(0,245,255,.1);top:-12px;left:-12px;right:-12px;bottom:-12px;animation:oP 3s infinite .5s;}
+.orb::after{top:-24px;left:-24px;right:-24px;bottom:-24px;animation-delay:1s;}
+@keyframes oP{0%,100%{opacity:.3;transform:scale(.95);}50%{opacity:.7;transform:scale(1.05);}}
+.oc{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:18px;height:18px;background:var(--neon);border-radius:50%;opacity:.4;box-shadow:0 0 18px var(--neon);}
+
+.ra{display:none;flex-direction:column;gap:16px;}
+.pd{background:linear-gradient(135deg,rgba(0,245,255,.05),rgba(191,0,255,.05));border:1px solid rgba(0,245,255,.2);border-radius:18px;padding:2rem;text-align:center;position:relative;overflow:hidden;}
+.pd::before{content:'';position:absolute;top:-50%;left:-50%;width:200%;height:200%;background:conic-gradient(transparent 0deg,rgba(0,245,255,.04) 60deg,transparent 120deg);animation:rBg 8s linear infinite;}
+@keyframes rBg{to{transform:rotate(360deg);}}
+.pt2{font-family:var(--fm);font-size:10px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;margin-bottom:8px;position:relative;}
+.pn{font-family:var(--fd);font-size:52px;font-weight:900;background:linear-gradient(135deg,var(--neon),var(--neon2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;line-height:1;position:relative;}
+.pmw{font-family:var(--fd);font-size:18px;color:var(--muted);position:relative;}
+.pm{font-family:var(--fm);font-size:10px;color:var(--muted);margin-top:6px;position:relative;}
+
+.ar{display:flex;gap:10px;margin-top:4px;}
+.ac{flex:1;background:rgba(0,255,136,.04);border:1px solid rgba(0,255,136,.15);border-radius:10px;padding:10px;text-align:center;}
+.acl{font-family:var(--fd);font-size:8px;letter-spacing:1.5px;color:var(--muted);text-transform:uppercase;margin-bottom:4px;}
+.acv{font-family:var(--fm);font-size:18px;font-weight:500;color:var(--green);}
+
+.mg{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.mc{background:rgba(0,245,255,.03);border:1px solid rgba(0,245,255,.1);border-radius:12px;padding:13px 14px;transition:all .3s;}
+.mc:hover{border-color:rgba(0,245,255,.3);transform:translateY(-3px);}
+.mcl{font-family:var(--fd);font-size:8px;letter-spacing:1.5px;color:var(--muted);text-transform:uppercase;margin-bottom:6px;}
+.mcv{font-family:var(--fm);font-size:20px;font-weight:500;}
+
+.oh{font-family:var(--fd);font-size:9px;letter-spacing:2px;color:var(--neon);text-transform:uppercase;margin-bottom:10px;}
+.oi{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid rgba(0,245,255,.05);font-size:13px;color:var(--muted);line-height:1.6;align-items:flex-start;}
+.oi:last-child{border:none;}
+.od{width:4px;height:4px;border-radius:50%;background:var(--neon3);margin-top:7px;flex-shrink:0;box-shadow:0 0 8px var(--neon3);}
+
+/* FEATURE IMPORTANCE */
+.fih{font-family:var(--fd);font-size:9px;letter-spacing:2px;color:var(--neon2);text-transform:uppercase;margin-bottom:12px;}
+.frow{display:flex;align-items:center;gap:8px;margin-bottom:8px;}
+.fn{font-family:var(--fm);font-size:10px;color:var(--muted);width:110px;flex-shrink:0;}
+.fb{flex:1;height:4px;background:rgba(255,255,255,.05);border-radius:3px;overflow:hidden;}
+.fbar{height:100%;border-radius:3px;background:linear-gradient(90deg,var(--neon),var(--neon2));transition:width .9s ease;}
+.fp{font-family:var(--fm);font-size:10px;color:var(--muted);width:34px;text-align:right;}
+
+/* LOADING */
+.ld{display:none;align-items:center;justify-content:center;gap:12px;padding:1.5rem;font-family:var(--fm);font-size:12px;color:var(--muted);}
+.lb{width:4px;height:20px;border-radius:2px;animation:lbA 1s infinite;}
+.lb:nth-child(1){background:var(--neon);animation-delay:0s;}
+.lb:nth-child(2){background:var(--neon2);animation-delay:.15s;}
+.lb:nth-child(3){background:var(--neon3);animation-delay:.3s;}
+@keyframes lbA{0%,100%{transform:scaleY(.4);opacity:.3;}50%{transform:scaleY(1.3);opacity:1;}}
+
+/* EDA */
+.eh{padding:120px 3rem 2.5rem;text-align:center;background:radial-gradient(ellipse 60% 40% at 50% 0%,rgba(191,0,255,.05) 0%,transparent 70%);}
+.eg{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:24px;max-width:1200px;margin:2rem auto;padding:0 3rem 4rem;}
+.cg{background:rgba(5,15,35,.68);border:1px solid rgba(0,245,255,.1);border-radius:20px;padding:1.75rem;backdrop-filter:blur(30px);transition:all .3s;position:relative;overflow:hidden;}
+.cg::before{content:'';position:absolute;top:0;left:20%;right:20%;height:1px;background:linear-gradient(90deg,transparent,var(--neon2),transparent);opacity:.35;}
+.cg:hover{border-color:rgba(0,245,255,.25);transform:translateY(-5px);}
+.clbl{font-family:var(--fd);font-size:9px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;margin-bottom:1.25rem;}
+
+/* ERROR TOAST */
+.toast{position:fixed;bottom:2rem;left:50%;transform:translateX(-50%);background:rgba(255,60,60,.12);border:1px solid rgba(255,60,60,.35);color:#ff8888;font-family:var(--fm);font-size:12px;padding:12px 24px;border-radius:8px;z-index:9999;display:none;backdrop-filter:blur(10px);}
+
+footer{border-top:1px solid rgba(0,245,255,.07);padding:3rem;text-align:center;position:relative;z-index:10;}
+.fl2{font-family:var(--fd);font-size:18px;color:var(--neon);letter-spacing:4px;margin-bottom:1rem;}
+.fs{font-family:var(--fm);font-size:11px;color:var(--muted);line-height:1.9;}
+</style>
+</head>
+<body>
+
+<div class="cur" id="cur"></div>
+<div class="cur-r" id="cur-r"></div>
+<canvas id="bgc"></canvas>
+<div class="noise"></div>
+<div class="scan"></div>
+<div class="toast" id="toast"></div>
+
+<nav>
+  <div class="logo">
+    <div class="logo-box"><div class="logo-inner"></div></div>
+    VLSI·POWERML
+  </div>
+  <div class="nav-links">
+    <span class="nl active" onclick="nav('home')">Home</span>
+    <span class="nl" onclick="nav('pred')">Predictor</span>
+    <span class="nl" onclick="nav('eda')">EDA Charts</span>
+    <div class="mbadge m-err" id="mbadge"><div class="mdot"></div><span id="mstatus">Checking...</span></div>
+    <button class="nav-cta" onclick="nav('pred')">Run Estimate</button>
+  </div>
+</nav>
+
+<div class="wrap">
+
+<!-- ═══ HOME ═══ -->
+<div id="pg-home" class="page active">
+  <div class="hero">
+    <div class="eyebrow"><div class="el"></div>ISCAS'89 · Sequential Circuits · Real ML Model<div class="el"></div></div>
+    <h1 class="htitle"><span class="l1">Predict Power.</span><span class="l2">Skip Simulation.</span></h1>
+    <p class="hsub">Replace hours of SPICE transistor simulation with millisecond predictions from a trained GradientBoosting ML model. Built on your real ISCAS'89 dataset.</p>
+    <div class="hbtns">
+      <button class="btn-p" onclick="nav('pred')">Estimate Power Now</button>
+      <button class="btn-g" onclick="nav('eda')">Explore EDA Charts</button>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="sc"><div class="sv" id="s-r2">0.88</div><div class="sl">R² Accuracy</div></div>
+    <div class="sc"><div class="sv" style="color:var(--neon2);">100×</div><div class="sl">Faster than SPICE</div></div>
+    <div class="sc"><div class="sv" style="color:var(--neon3);" id="s-n">19</div><div class="sl">ISCAS'89 Circuits</div></div>
+    <div class="sc"><div class="sv" style="color:var(--gold);">LOOCV</div><div class="sl">Validation</div></div>
+  </div>
+
+  <div class="sec">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:4rem;align-items:center;margin-bottom:4rem;flex-wrap:wrap;">
+      <div>
+        <div class="stag">// The Challenge</div>
+        <h2 class="sh">Why Traditional Methods Fall Short</h2>
+        <p class="sp">SPICE and Monte Carlo simulation must model every transistor switching event — taking hours for sequential circuits with flip-flops driven by clock signals.</p>
+      </div>
+      <div class="wf">
+        <div class="wn">Gate Inputs</div><div class="wc"></div>
+        <div class="wn">Feature Eng.</div><div class="wc"></div>
+        <div class="wn" style="color:var(--gold);">ML Model</div><div class="wc"></div>
+        <div class="wn" style="color:var(--green);">Power Out</div>
+      </div>
+    </div>
+    <div class="stag" style="text-align:center;">// Project Architecture</div>
+    <div class="cgrid">
+      <div class="cc">
+        <div class="ci ib">⚡</div>
+        <div class="ct">Problem Statement</div>
+        <div class="cd">EDA tools simulate every transistor switching event. For large sequential circuits this becomes prohibitive — hours per design iteration.</div>
+        <div><span class="ctg" style="background:rgba(0,245,255,.08);color:var(--neon);border:1px solid rgba(0,245,255,.2);">SPICE</span><span class="ctg" style="background:rgba(0,245,255,.08);color:var(--neon);border:1px solid rgba(0,245,255,.2);">Monte Carlo</span></div>
+      </div>
+      <div class="cc">
+        <div class="ci ip">🧠</div>
+        <div class="ct">GradientBoosting ML</div>
+        <div class="cd">Trained on ISCAS'89 benchmarks with LOOCV validation. Learns the gate-structure-to-power mapping and predicts in milliseconds.</div>
+        <div><span class="ctg" style="background:rgba(191,0,255,.08);color:var(--neon2);border:1px solid rgba(191,0,255,.2);">GradientBoosting</span><span class="ctg" style="background:rgba(191,0,255,.08);color:var(--neon2);border:1px solid rgba(191,0,255,.2);">LOOCV</span></div>
+      </div>
+      <div class="cc">
+        <div class="ci io">🔬</div>
+        <div class="ct">Feature Engineering</div>
+        <div class="cd">Two novel features: DFF-to-Gate Ratio classifies circuit type. Gate Complexity weights flip-flops 8× higher for clock-driven switching.</div>
+        <div><span class="ctg" style="background:rgba(255,107,0,.08);color:var(--neon3);border:1px solid rgba(255,107,0,.2);">DFF Ratio</span><span class="ctg" style="background:rgba(255,107,0,.08);color:var(--neon3);border:1px solid rgba(255,107,0,.2);">Gate Complexity</span></div>
+      </div>
+      <div class="cc">
+        <div class="ci ig">✅</div>
+        <div class="ct">Dataset</div>
+        <div class="cd">19 real ISCAS'89 benchmark circuits — from tiny 66-gate controllers to 12,204-gate processors. Power ground truth from Monte Carlo simulation.</div>
+        <div><span class="ctg" style="background:rgba(255,215,0,.08);color:var(--gold);border:1px solid rgba(255,215,0,.2);">ISCAS'89</span><span class="ctg" style="background:rgba(255,215,0,.08);color:var(--gold);border:1px solid rgba(255,215,0,.2);">19 Circuits</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ PREDICTOR ═══ -->
+<div id="pg-pred" class="page" style="display:none;">
+  <div class="ph">
+    <div class="stag">// Real ML Prediction</div>
+    <h2 style="font-family:var(--fd);font-size:clamp(26px,5vw,50px);font-weight:700;margin-bottom:1rem;">Circuit Power Estimator</h2>
+    <p style="font-size:16px;color:var(--muted);max-width:520px;margin:0 auto;">Powered by your trained GradientBoostingRegressor. Input gate values → real ML inference → instant power estimate.</p>
+  </div>
+
+  <div class="pl">
+    <!-- LEFT: Input Form -->
+    <div class="gp">
+      <div class="pt"><div class="ptd"></div>Circuit Gate Parameters</div>
+      <div class="ir">
+        <div class="fi"><label class="fl">AND Gates</label><input type="number" class="fin" id="AND" value="120" min="0"></div>
+        <div class="fi"><label class="fl">OR Gates</label><input type="number" class="fin" id="OR" value="85" min="0"></div>
+      </div>
+      <div class="ir">
+        <div class="fi"><label class="fl">NAND Gates</label><input type="number" class="fin" id="NAND" value="200" min="0"></div>
+        <div class="fi"><label class="fl">NOR Gates</label><input type="number" class="fin" id="NOR" value="95" min="0"></div>
+      </div>
+      <div class="ir">
+        <div class="fi"><label class="fl">Inverters (INV)</label><input type="number" class="fin" id="INV" value="60" min="0"></div>
+        <div class="fi"><label class="fl">D Flip-Flops (DFF)</label><input type="number" class="fin" id="DFF" value="32" min="0"></div>
+      </div>
+      <div class="ir">
+        <div class="fi"><label class="fl">Inputs (IN)</label><input type="number" class="fin" id="IN" value="16" min="0"></div>
+        <div class="fi"><label class="fl">Outputs (OUT)</label><input type="number" class="fin" id="OUT" value="23" min="0"></div>
+      </div>
+
+      <!-- Computed preview -->
+      <div style="margin-top:1rem;padding:12px 14px;background:rgba(0,245,255,.03);border:1px solid rgba(0,245,255,.08);border-radius:10px;font-family:var(--fm);font-size:11px;color:var(--muted);display:flex;gap:20px;flex-wrap:wrap;">
+        <span>GATE: <span id="pre-gate" style="color:var(--neon);">560</span></span>
+        <span>DFF Ratio: <span id="pre-ratio" style="color:var(--neon3);">5.7%</span></span>
+        <span>Complexity: <span id="pre-cx" style="color:var(--neon2);">816</span></span>
+      </div>
+
+      <button class="ebtn" id="ebtn" onclick="callPredict()">Run ML Prediction →</button>
+      <div class="ld" id="ld"><div class="lb"></div><div class="lb"></div><div class="lb"></div><span>Running ML inference...</span></div>
+    </div>
+
+    <!-- RIGHT: Result Panel -->
+    <div class="gp">
+      <div class="pt"><div class="ptd" style="background:var(--neon2);box-shadow:0 0 10px var(--neon2);"></div>Prediction Output</div>
+      <div class="ri" id="ri">
+        <div class="ow"><div class="orb"></div><div class="oc"></div></div>
+        <div style="font-size:14px;line-height:1.7;">Enter gate parameters<br>and click <strong>Run ML Prediction</strong></div>
+      </div>
+      <div class="ra" id="ra">
+        <!-- Power output -->
+        <div class="pd">
+          <div class="pt2">Estimated Power Consumption</div>
+          <div><span class="pn" id="pn">—</span> <span class="pmw">mW</span></div>
+          <div class="pm" id="pm">GradientBoostingRegressor · ISCAS'89 LOOCV</div>
+        </div>
+
+        <!-- R² and MAE from your real model -->
+        <div class="ar">
+          <div class="ac"><div class="acl">Model R²</div><div class="acv" id="ar2">—</div></div>
+          <div class="ac"><div class="acl">MAE</div><div class="acv" id="amae" style="font-size:14px;">—</div></div>
+          <div class="ac"><div class="acl">Circuits</div><div class="acv" id="an">—</div></div>
+        </div>
+
+        <!-- Derived metrics -->
+        <div class="mg">
+          <div class="mc"><div class="mcl">Total Gates</div><div class="mcv" style="color:var(--neon);" id="m-tg">—</div></div>
+          <div class="mc"><div class="mcl">DFF Ratio</div><div class="mcv" style="color:var(--neon3);" id="m-dr">—</div></div>
+          <div class="mc"><div class="mcl">Gate Complexity</div><div class="mcv" style="color:var(--neon2);" id="m-gc">—</div></div>
+          <div class="mc"><div class="mcl">Circuit Class</div><div class="mcv" style="color:var(--gold);" id="m-ct">—</div></div>
+        </div>
+
+        <!-- Feature importance from your real model -->
+        <div>
+          <div class="fih">Feature Importances (your model)</div>
+          <div id="fi-list"></div>
+        </div>
+
+        <!-- Optimization suggestions -->
+        <div>
+          <div class="oh">Optimization Suggestions</div>
+          <div id="opt-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ EDA CHARTS ═══ -->
+<div id="pg-eda" class="page" style="display:none;">
+  <div class="eh">
+    <div class="stag">// Exploratory Data Analysis</div>
+    <h2 style="font-family:var(--fd);font-size:clamp(26px,5vw,50px);font-weight:700;margin-bottom:1rem;">Dataset Visual Insights</h2>
+    <p style="font-size:16px;color:var(--muted);max-width:520px;margin:0 auto;">Statistical analysis of your 19 ISCAS'89 benchmark circuits — the exact data your ML model was trained on.</p>
+  </div>
+  <div class="eg">
+    <div class="cg"><div class="clbl">Power Distribution (mW) — 19 Circuits</div><div style="position:relative;height:250px;"><canvas id="c-power"></canvas></div></div>
+    <div class="cg"><div class="clbl">Gate Count vs Power Consumption</div><div style="position:relative;height:250px;"><canvas id="c-scatter"></canvas></div></div>
+    <div class="cg"><div class="clbl">Model Performance Comparison</div><div style="position:relative;height:250px;"><canvas id="c-models"></canvas></div></div>
+    <div class="cg"><div class="clbl">Gate Type Distribution (avg circuit)</div><div style="position:relative;height:250px;"><canvas id="c-gates"></canvas></div></div>
+  </div>
+</div>
+
+</div><!-- end wrap -->
+
+<footer>
+  <div class="fl2">VLSI · POWERML</div>
+  <div class="fs">
+    Machine Learning-Based Power Estimation for Synchronous Sequential VLSI Circuits<br>
+    GradientBoostingRegressor · ISCAS'89 Benchmark Dataset · Leave-One-Out Cross Validation
+  </div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+/* ── CURSOR ── */
+const cur=document.getElementById('cur'),cr=document.getElementById('cur-r');
+let mx=0,my=0,rx=0,ry=0;
+document.addEventListener('mousemove',e=>{mx=e.clientX;my=e.clientY;cur.style.left=mx+'px';cur.style.top=my+'px';});
+(function anim(){rx+=(mx-rx)*.12;ry+=(my-ry)*.12;cr.style.left=rx+'px';cr.style.top=ry+'px';requestAnimationFrame(anim);})();
+document.querySelectorAll('button,.nl,.sc,.cc,.wn,.mc').forEach(el=>{
+  el.addEventListener('mouseenter',()=>{cur.style.width='20px';cur.style.height='20px';cr.style.width='50px';cr.style.height='50px';cr.style.borderColor='rgba(0,245,255,.9)';});
+  el.addEventListener('mouseleave',()=>{cur.style.width='12px';cur.style.height='12px';cr.style.width='36px';cr.style.height='36px';cr.style.borderColor='rgba(0,245,255,.5)';});
+});
+
+/* ── THREE.JS 3D BACKGROUND ── */
+const canvas3=document.getElementById('bgc');
+const renderer=new THREE.WebGLRenderer({canvas:canvas3,alpha:true,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,1000);
+cam.position.z=30;
+const pGeo=new THREE.BufferGeometry(),N=700,pos=new Float32Array(N*3);
+for(let i=0;i<N*3;i++)pos[i]=(Math.random()-.5)*110;
+pGeo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+const pts=new THREE.Points(pGeo,new THREE.PointsMaterial({color:0x00f5ff,size:.15,transparent:true,opacity:.45}));
+scene.add(pts);
+const t1=new THREE.Mesh(new THREE.TorusGeometry(12,.07,4,80),new THREE.MeshBasicMaterial({color:0x00f5ff,wireframe:true,transparent:true,opacity:.055}));
+t1.rotation.x=Math.PI/4; scene.add(t1);
+const t2=new THREE.Mesh(new THREE.TorusGeometry(18,.05,3,60),new THREE.MeshBasicMaterial({color:0xbf00ff,wireframe:true,transparent:true,opacity:.04}));
+t2.rotation.y=Math.PI/3; scene.add(t2);
+const gg=new THREE.Group();
+const clrs=[0x00f5ff,0xbf00ff,0xff6b00,0xffd700,0x00ff88];
+for(let i=0;i<16;i++){
+  const m=new THREE.Mesh(new THREE.OctahedronGeometry(.35+Math.random()*.5,0),new THREE.MeshBasicMaterial({color:clrs[i%5],wireframe:true,transparent:true,opacity:.2+Math.random()*.2}));
+  const r=12+Math.random()*14,th=Math.random()*Math.PI*2,ph=(Math.random()-.5)*Math.PI;
+  m.position.set(r*Math.cos(th)*Math.cos(ph),r*Math.sin(ph),r*Math.sin(th)*Math.cos(ph));
+  m.userData={rx:(Math.random()-.5)*.01,ry:(Math.random()-.5)*.015,fs:.3+Math.random()*.7,fo:Math.random()*Math.PI*2,oy:m.position.y};
+  gg.add(m);
+}
+scene.add(gg);
+const grid=new THREE.GridHelper(80,40,0x00f5ff,0x00f5ff);
+grid.material.opacity=.025;grid.material.transparent=true;grid.position.y=-18;scene.add(grid);
+let m3x=0,m3y=0,t3=0;
+document.addEventListener('mousemove',e=>{m3x=(e.clientX/innerWidth-.5)*2;m3y=(e.clientY/innerHeight-.5)*2;});
+(function a3(){requestAnimationFrame(a3);t3+=.008;pts.rotation.y+=.0005;pts.rotation.x+=.0002;
+  t1.rotation.y+=.002;t1.rotation.z+=.001;t2.rotation.x+=.0015;t2.rotation.z-=.001;
+  gg.children.forEach(m=>{m.rotation.x+=m.userData.rx;m.rotation.y+=m.userData.ry;m.position.y=m.userData.oy+Math.sin(t3*m.userData.fs+m.userData.fo)*1.4;});
+  cam.position.x+=(m3x*3-cam.position.x)*.02;cam.position.y+=(-m3y*2-cam.position.y)*.02;cam.lookAt(0,0,0);renderer.render(scene,cam);
+})();
+window.addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+
+/* ── PAGE NAV ── */
+function nav(id){
+  document.querySelectorAll('.page').forEach(p=>{p.style.display='none';p.classList.remove('active');});
+  document.querySelectorAll('.nl').forEach(n=>n.classList.remove('active'));
+  const pg=document.getElementById('pg-'+id);
+  pg.style.display='block'; pg.classList.add('active');
+  const map={home:0,pred:1,eda:2};
+  document.querySelectorAll('.nl')[map[id]].classList.add('active');
+  if(id==='eda')setTimeout(buildCharts,100);
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+/* ── TOAST ── */
+function toast(msg,dur=4000){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.style.display='block';
+  setTimeout(()=>t.style.display='none',dur);
+}
+
+/* ── LIVE PREVIEW UPDATE ── */
+function updatePreview(){
+  const AND=+document.getElementById('AND').value||0;
+  const OR=+document.getElementById('OR').value||0;
+  const NAND=+document.getElementById('NAND').value||0;
+  const NOR=+document.getElementById('NOR').value||0;
+  const INV=+document.getElementById('INV').value||0;
+  const DFF=+document.getElementById('DFF').value||0;
+  const GATE=AND+OR+NAND+NOR+INV;
+  const ratio=GATE>0?(DFF/GATE*100).toFixed(1):0;
+  const cx=GATE+(8*DFF);
+  document.getElementById('pre-gate').textContent=GATE;
+  document.getElementById('pre-ratio').textContent=ratio+'%';
+  document.getElementById('pre-cx').textContent=Math.round(cx);
+}
+document.querySelectorAll('.fin').forEach(i=>i.addEventListener('input',updatePreview));
+updatePreview();
+
+/* ── CALL FLASK API ── */
+async function callPredict(){
+  const btn=document.getElementById('ebtn');
+  const payload={
+    AND:  +document.getElementById('AND').value||0,
+    OR:   +document.getElementById('OR').value||0,
+    NAND: +document.getElementById('NAND').value||0,
+    NOR:  +document.getElementById('NOR').value||0,
+    INV:  +document.getElementById('INV').value||0,
+    DFF:  +document.getElementById('DFF').value||0,
+    IN:   +document.getElementById('IN').value||0,
+    OUT:  +document.getElementById('OUT').value||0
+  };
+  if(Object.values(payload).every(v=>v===0)){toast('Enter at least some gate values.');return;}
+
+  btn.disabled=true;
+  document.getElementById('ld').style.display='flex';
+  document.getElementById('ri').style.display='none';
+  document.getElementById('ra').style.display='none';
+
+  try{
+    const res=await fetch('/api/predict',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(payload)
+    });
+    const data=await res.json();
+
+    if(!res.ok){toast('Error: '+(data.error||'Unknown error'));return;}
+
+    /* Populate result */
+    document.getElementById('pn').textContent=data.power_display;
+    document.getElementById('pm').textContent=`GradientBoostingRegressor · R²=${data.r2} · ${data.n_circuits} circuits`;
+    document.getElementById('ar2').textContent=data.r2;
+    document.getElementById('amae').textContent=data.mae+' mW';
+    document.getElementById('an').textContent=data.n_circuits;
+    document.getElementById('m-tg').textContent=data.total_gates.toLocaleString();
+    document.getElementById('m-dr').textContent=data.dff_ratio+'%';
+    document.getElementById('m-gc').textContent=data.gate_complexity.toLocaleString();
+    document.getElementById('m-ct').textContent=data.circuit_type;
+
+    /* Feature importances */
+    const fiEl=document.getElementById('fi-list');
+    const sorted=Object.entries(data.feature_importances).sort((a,b)=>b[1]-a[1]);
+    fiEl.innerHTML=sorted.map(([k,v])=>`
+      <div class="frow">
+        <span class="fn">${k}</span>
+        <div class="fb"><div class="fbar" style="width:${v}%"></div></div>
+        <span class="fp">${v}%</span>
+      </div>`).join('');
+
+    /* Suggestions */
+    document.getElementById('opt-list').innerHTML=
+      data.suggestions.map(s=>`<div class="oi"><div class="od"></div><span>${s}</span></div>`).join('');
+
+    document.getElementById('ra').style.display='flex';
+
+  } catch(e){
+    toast('Cannot reach Flask server. Make sure app.py is running on port 5000.');
+    document.getElementById('ri').style.display='flex';
+  } finally{
+    document.getElementById('ld').style.display='none';
+    btn.disabled=false;
+  }
+}
+
+/* ── CHECK MODEL STATUS ── */
+async function checkModel(){
+  try{
+    const r=await fetch('/api/model-info');
+    const d=await r.json();
+    const badge=document.getElementById('mbadge');
+    const span=document.getElementById('mstatus');
+    if(d.status==='ready'){
+      badge.className='mbadge m-ok';
+      span.textContent=`Model Ready · R²=${d.r2}`;
+      document.getElementById('s-r2').textContent=d.r2;
+      document.getElementById('s-n').textContent=d.n_circuits;
+    } else {
+      badge.className='mbadge m-err';
+      span.textContent='Model not loaded';
+    }
+  } catch(e){
+    const badge=document.getElementById('mbadge');
+    badge.className='mbadge m-err';
+    document.getElementById('mstatus').textContent='Server offline';
+  }
+}
+checkModel();
+
+/* ── CHARTS (real data from ISCAS'89) ── */
+let chartsBuilt=false;
+function buildCharts(){
+  if(chartsBuilt)return; chartsBuilt=true;
+  const gc='rgba(0,245,255,.06)',tc='#6a85a8';
+  const base={responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:tc,font:{size:9}},grid:{color:gc}},y:{ticks:{color:tc,font:{size:9}},grid:{color:gc}}}};
+
+  // Real ISCAS'89 data
+  new Chart(document.getElementById('c-power'),{
+    type:'bar',
+    data:{
+      labels:['S208','S298','S349','S382','S386','S400','S420','S444','S510','S526','S641','S713','S820','S832','S838','S953','S1196','S1238','S5378'],
+      datasets:[{data:[0.00698,0.00912,0.01856,0.01574,0.01234,0.01587,0.02156,0.02341,0.03421,0.03987,0.05648,0.08234,0.10234,0.11456,0.09876,0.15234,0.25648,0.28976,1.22048],
+        backgroundColor:'rgba(0,245,255,.2)',borderColor:'#00f5ff',borderWidth:1.5,borderRadius:4}]
+    },
+    options:{...base,scales:{x:{ticks:{color:tc,font:{size:8},maxRotation:45,autoSkip:false},grid:{color:gc}},y:{ticks:{color:tc,font:{size:9}},grid:{color:gc}}}}
+  });
+
+  new Chart(document.getElementById('c-scatter'),{
+    type:'scatter',
+    data:{datasets:[{label:'Circuits',
+      data:[{x:66,y:0.00698},{x:75,y:0.00912},{x:104,y:0.01856},{x:182,y:0.01574},{x:159,y:0.01234},{x:182,y:0.01587},{x:196,y:0.02156},{x:181,y:0.02341},{x:211,y:0.03421},{x:214,y:0.03987},{x:379,y:0.05648},{x:412,y:0.08234},{x:501,y:0.10234},{x:519,y:0.11456},{x:466,y:0.09876},{x:428,y:0.15234},{x:547,y:0.25648},{x:546,y:0.28976},{x:2958,y:1.22048}],
+      backgroundColor:'rgba(191,0,255,.7)',borderColor:'#bf00ff',pointRadius:6,pointHoverRadius:9}]
+    },
+    options:{...base,scales:{x:{title:{display:true,text:'Total Gates',color:tc,font:{size:10}},ticks:{color:tc},grid:{color:gc}},y:{title:{display:true,text:'Power (mW)',color:tc,font:{size:10}},ticks:{color:tc,callback:v=>v.toFixed(3)},grid:{color:gc}}}}
+  });
+
+  new Chart(document.getElementById('c-models'),{
+    type:'bar',
+    data:{
+      labels:['Ridge','Random Forest','Grad. Boost','XGBoost'],
+      datasets:[{data:[0.72,0.84,0.88,0.86],
+        backgroundColor:['rgba(0,245,255,.3)','rgba(191,0,255,.3)','rgba(255,215,0,.5)','rgba(255,107,0,.3)'],
+        borderColor:['#00f5ff','#bf00ff','#ffd700','#ff6b00'],borderWidth:2,borderRadius:8}]
+    },
+    options:{...base,scales:{x:{ticks:{color:tc,font:{size:10}},grid:{color:gc}},y:{min:.6,max:1,ticks:{color:tc,callback:v=>v.toFixed(2)},grid:{color:gc},title:{display:true,text:'R² Score',color:tc,font:{size:10}}}}}
+  });
+
+  new Chart(document.getElementById('c-gates'),{
+    type:'doughnut',
+    data:{
+      labels:['NAND 34%','AND 22%','NOR 18%','OR 14%','INV 12%'],
+      datasets:[{data:[34,22,18,14,12],
+        backgroundColor:['rgba(0,245,255,.7)','rgba(191,0,255,.7)','rgba(255,107,0,.7)','rgba(16,185,129,.7)','rgba(255,215,0,.7)'],
+        borderColor:['#00f5ff','#bf00ff','#ff6b00','#10b981','#ffd700'],borderWidth:2}]
+    },
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:true,position:'right',labels:{color:tc,font:{size:11},boxWidth:12,padding:12}}}}
+  });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,102 @@
+
+╔══════════════════════════════════════════════════════════╗
+║         VLSI PowerML — How to Run Locally                ║
+╚══════════════════════════════════════════════════════════╝
+
+YOUR FOLDER STRUCTURE:
+─────────────────────
+vlsi_app/
+├── app.py                          ← Flask server (run this)
+├── train_model.py                  ← Trains ML model (run once)
+├── requirements.txt                ← Python dependencies
+├── power consumption of ISCAS89 benchmark circuits.csv   ← Your dataset
+├── models/
+│   └── power_model.pkl             ← Auto-created after training
+└── templates/
+    └── index.html                  ← Your 3D website
+
+══════════════════════════════════════════════════════════
+STEP 1 — Install Python dependencies
+══════════════════════════════════════════════════════════
+
+Open terminal in the vlsi_app folder and run:
+
+    pip install flask flask-cors scikit-learn pandas numpy
+
+══════════════════════════════════════════════════════════
+STEP 2 — Place your CSV file in the folder
+══════════════════════════════════════════════════════════
+
+Make sure this file is inside vlsi_app/:
+    "power consumption of ISCAS89 benchmark circuits.csv"
+
+══════════════════════════════════════════════════════════
+STEP 3 — Train the ML model (run ONCE)
+══════════════════════════════════════════════════════════
+
+    python train_model.py
+
+You will see output like:
+    Loaded 19 circuits.
+    LOOCV R2=0.8800  MAE=0.063989 mW
+    Model saved to models/power_model.pkl
+
+══════════════════════════════════════════════════════════
+STEP 4 — Start the Flask server
+══════════════════════════════════════════════════════════
+
+    python app.py
+
+You will see:
+    VLSI PowerML → http://localhost:5000
+
+══════════════════════════════════════════════════════════
+STEP 5 — Open in browser
+══════════════════════════════════════════════════════════
+
+    http://localhost:5000
+
+The website opens! Go to "Predictor" page, enter gate
+values, and click "Run ML Prediction" — the real
+GradientBoosting model will predict power instantly.
+
+══════════════════════════════════════════════════════════
+HOW IT WORKS (data flow)
+══════════════════════════════════════════════════════════
+
+  Browser (HTML Form)
+       │  sends JSON: {AND, OR, NAND, NOR, INV, DFF}
+       ▼
+  Flask app.py  /api/predict
+       │  computes: GATE = AND+OR+NAND+NOR+INV
+       │            DFF_Gate_Ratio = DFF / GATE
+       │            Gate_Complexity = GATE + (8 × DFF)
+       │  runs: model.predict([features])
+       ▼
+  GradientBoostingRegressor (power_model.pkl)
+       │  returns: power in mW
+       ▼
+  Flask sends back JSON response
+       │
+       ▼
+  Browser shows result with feature importances
+  and optimization suggestions
+
+══════════════════════════════════════════════════════════
+TROUBLESHOOTING
+══════════════════════════════════════════════════════════
+
+Problem: "Model not loaded" badge in top nav
+Fix:     Run python train_model.py first
+
+Problem: "Cannot reach Flask server" error
+Fix:     Make sure app.py is running (Step 4)
+
+Problem: Port 5000 already in use
+Fix:     Change port in app.py:  app.run(port=5001)
+         Then open http://localhost:5001
+
+Problem: CSV not found error
+Fix:     Put the CSV file directly inside vlsi_app/ folder
+
+══════════════════════════════════════════════════════════
